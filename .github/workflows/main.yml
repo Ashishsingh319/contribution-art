@@ -1,0 +1,51 @@
+name: Generate contribution art
+
+on: workflow_dispatch
+
+permissions:
+  contents: write
+
+concurrency:
+  group: contribution-art
+  cancel-in-progress: false
+
+jobs:
+  generate:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+      - name: Generate 100 backdated art commits
+        env:
+          GIT_AUTHOR_NAME: Ashish Kumar
+          GIT_AUTHOR_EMAIL: 195865616+Ashishsingh319@users.noreply.github.com
+          GIT_COMMITTER_NAME: Ashish Kumar
+          GIT_COMMITTER_EMAIL: 195865616+Ashishsingh319@users.noreply.github.com
+        run: |
+          python3 - <<'PY'
+          from datetime import datetime, timedelta, timezone
+          import json
+          import os
+          from pathlib import Path
+          import random
+          import subprocess
+
+          data = Path('data.json')
+          if data.exists():
+              print('The art commits have already been generated.')
+              raise SystemExit(0)
+
+          today = datetime.now(timezone.utc).replace(hour=12, minute=0, second=0, microsecond=0)
+          offsets = sorted(random.choices(range(1, 365), k=100), reverse=True)
+          for number, offset in enumerate(offsets, start=1):
+              date = (today - timedelta(days=offset)).isoformat()
+              data.write_text(json.dumps({'date': date, 'art_commit': number}) + '\n', encoding='utf-8')
+              subprocess.run(['git', 'add', 'data.json'], check=True)
+              subprocess.run(
+                  ['git', 'commit', '-m', f'Contribution art {number}: {date[:10]}'],
+                  env={**os.environ, 'GIT_AUTHOR_DATE': date, 'GIT_COMMITTER_DATE': date},
+                  check=True,
+              )
+          subprocess.run(['git', 'push', 'origin', 'HEAD:main'], check=True)
+          PY
